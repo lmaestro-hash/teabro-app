@@ -4482,6 +4482,7 @@ function ChallengeScreen({ onBack, presetGroup, hormoneMode, presetHormone }) {
 // ─────────────────────────────────────────────
 function WisdomScreen({ onBack, currentMood }) {
   const { lang, t, tx, theme } = useLang();
+  useEffect(() => { statEvent("wisdom"); }, []);
   const c = THEMES[theme] || THEMES.dark;
   const [wisdoms, setWisdoms] = useState([]);
   const [index, setIndex] = useState(0);
@@ -5298,6 +5299,7 @@ function calcNotesStreak(entries) {
 }
 function QuietNotes({ onBack }) {
   const { lang, t, tx, theme } = useLang();
+  useEffect(() => { statEvent("notes"); }, []);
   const c = THEMES[theme] || THEMES.dark;
   const isDark = theme === "dark";
   const [loaded, setLoaded] = useState(false);
@@ -6468,6 +6470,12 @@ function AdminScreen({ onBack }) {
         totalTea: serverStats.totalTea ?? 0,
         totalMood: serverStats.totalMood ?? 0,
         totalMeditation: serverStats.totalMeditation ?? 0,
+        totalDailyCheck: serverStats.totalDailyCheck ?? 0,
+        totalChallenges: serverStats.totalChallenges ?? 0,
+        totalPractice: serverStats.totalPractice ?? 0,
+        totalWisdom: serverStats.totalWisdom ?? 0,
+        totalMyPath: serverStats.totalMyPath ?? 0,
+        totalNotes: serverStats.totalNotes ?? 0,
         uniqueTotal: serverStats.uniqueTotal ?? 0,
         usersWithChatId: serverStats.usersWithChatId ?? 0,
         todayOpens: serverStats.todayOpens ?? 0,
@@ -6544,6 +6552,12 @@ function AdminScreen({ onBack }) {
     { icon: "🧬", label: "Гормоны", value: stats.totalHormones },
     { icon: "🍵", label: "Чай", value: stats.totalTea },
     { icon: "🧘", label: "Медитации", value: stats.totalMeditation },
+    { icon: "🧭", label: "Компас состояния", value: stats.totalDailyCheck },
+    { icon: "🔥", label: "Челленджи (старты)", value: stats.totalChallenges },
+    { icon: "🏋️", label: "Дневник практик", value: stats.totalPractice },
+    { icon: "📜", label: "Мудрость дня", value: stats.totalWisdom },
+    { icon: "🗺", label: "Мой путь", value: stats.totalMyPath },
+    { icon: "📝", label: "Тихие заметки", value: stats.totalNotes },
     { icon: "💭", label: "Эмоции", value: stats.totalMood },
   ] : [];
 
@@ -6829,6 +6843,7 @@ function AnonPopup() {
 // ─────────────────────────────────────────────
 function MyPathScreen({ onBack }) {
   const { lang, t, tx, theme } = useLang();
+  useEffect(() => { statEvent("mypath"); }, []);
   const c = THEMES[theme] || THEMES.dark;
   const isDark = theme === "dark";
   const [loaded, setLoaded] = useState(false);
@@ -7735,6 +7750,7 @@ const mk = (c) => ({
 
 // ═════════════════════════════════════════════════════
 function PracticeScreen({ onBack, lang = "ru", c }) {
+  useEffect(() => { statEvent("practice"); }, []);
   const st = useMemo(() => mk(c), [c]);
   const T = (k) => tr(lang, UI[k]);
   const initData = typeof window !== "undefined" ? window.Telegram?.WebApp?.initData || "" : "";

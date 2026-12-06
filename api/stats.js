@@ -37,7 +37,18 @@ const EMOTION_COUNTERS_KEY = "emotionCounts";
 // Переходы по внешним кнопкам приложения (канал / сайт / пак стикеров).
 // Счётчики — атомарный HINCRBY, уникальные люди — SET по uid (SADD идемпотентен).
 // Telegram не сообщает, добавил ли человек пак, поэтому "stickers" = переходы на пак.
-const CLICK_KINDS = ["channel", "site", "stickers"];
+const CLICK_KINDS = ["channel", "site", "stickers", "glimmer", "glimmerweek"];
+
+// Открытия экранов / старты практик: событие приложения → поле в COUNTERS_KEY.
+// Раньше dailycheck и challenge_start уходили с клиента, но сервер отвечал 400 "Unknown action".
+const SCREEN_EVENTS = {
+  dailycheck: "totalDailyCheck",
+  challenge_start: "totalChallenges",
+  practice: "totalPractice",
+  wisdom: "totalWisdom",
+  mypath: "totalMyPath",
+  notes: "totalNotes",
+};
 
 // Источники входа и возвращаемость.
 // SOURCES_OPENS_KEY — открытия по метке (из ссылки ?startapp=ИМЯ), SOURCES_NEW_KEY —
@@ -236,6 +247,12 @@ export default async function handler(req, res) {
         totalTea: Number(counters?.totalTea) || 0,
         totalMood: Number(counters?.totalMood) || 0,
         totalMeditation: Number(counters?.totalMeditation) || 0,
+        totalDailyCheck: Number(counters?.totalDailyCheck) || 0,
+        totalChallenges: Number(counters?.totalChallenges) || 0,
+        totalPractice: Number(counters?.totalPractice) || 0,
+        totalWisdom: Number(counters?.totalWisdom) || 0,
+        totalMyPath: Number(counters?.totalMyPath) || 0,
+        totalNotes: Number(counters?.totalNotes) || 0,
         uniqueTotal: uniqueTotal || 0,
         usersWithChatId,
         todayOpens: Number(todayStats?.opens) || 0,
@@ -377,6 +394,11 @@ export default async function handler(req, res) {
           kv.hincrby(SELF_HONESTY_HIST_KEY, "sum", score),
         ]);
       }
+      return res.status(200).json({ ok: true });
+    }
+
+    if (typeof action === "string" && Object.prototype.hasOwnProperty.call(SCREEN_EVENTS, action)) {
+      await incrCounter(SCREEN_EVENTS[action]);
       return res.status(200).json({ ok: true });
     }
 
