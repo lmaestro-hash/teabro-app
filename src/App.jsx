@@ -7428,7 +7428,7 @@ const PracticeScreen = (() => {
 // Данные: сразу локально (localStorage) + очередь на сервер (/api/practice). Без сети ничего не теряется.
 
 const API = "https://teabro-app.vercel.app/api/practice";
-const K = { e: "pr_entries_v1", q: "pr_queue_v1", c: "pr_cfg_v1", d: "pr_draft_v1" };
+const K = { e: "pr_entries_v1", q: "pr_queue_v1", c: "pr_cfg_v1", d: "pr_draft_v1", m: "pr_maps_v1" };
 
 const X = (ru, uk, en) => ({ ru, uk, en: en ?? ru });
 const tr = (lang, o) => (o == null ? "" : typeof o === "string" ? o : o[lang] ?? o.ru ?? "");
@@ -7578,6 +7578,16 @@ const EXS = { ru: ["Жим лёжа", "Присед", "Становая тяга
 
 const UI = {
   title: X("Дневник практик", "Щоденник практик", "Practice log"),
+  mapsBtn: X("🗺 Карты", "🗺 Карти", "🗺 Maps"),
+  mapsTitle: X("Карты побед", "Карти перемог", "Victory maps"),
+  mapsIntro: X("Каждая закрашенная клетка отвоёвана у лени, а картина проявляется цветом клетка за клеткой. Для каждого направления выбери, что считается клеткой, и картину. Пропуски ничего не стирают.", "Кожна зафарбована клітинка відвойована в лінощів, а картина проявляється кольором клітинка за клітинкою. Для кожного напрямку обери, що вважається клітинкою, і картину. Пропуски нічого не стирають.", "Every shaded cell is territory won back from laziness, and the picture appears in color cell by cell. Pick what counts as a cell and the picture for each direction. Gaps erase nothing."),
+  mapUnit: X("Одна клетка =", "Одна клітинка =", "One cell ="),
+  mapShape: X("Картина", "Картина", "Picture"),
+  mapTint: X("Тёплый оттенок клетки значит, что та практика улучшила состояние, холодный значит, что стало тяжелее. Без отметки «до/после» цвет не меняется.", "Теплий відтінок клітинки означає, що та практика покращила стан, холодний означає, що стало важче. Без позначки «до/після» колір не змінюється.", "A warmer cell means that session improved how you felt, a cooler one means it felt heavier. Without a before/after mark the color stays as is."),
+  mapToday: X("сегодня", "сьогодні", "today"),
+  mapDone: X("карт пройдено", "карт пройдено", "maps completed"),
+  mapFull: X("Карта закрашена целиком, следующая клетка откроет новую", "Карта зафарбована повністю, наступна клітинка відкриє нову", "Map fully shaded, the next cell opens a new one"),
+  mapsNote: X("Выбор единицы и формы хранится на этом устройстве, клетки считаются из твоих записей.", "Вибір одиниці та форми зберігається на цьому пристрої, клітинки рахуються з твоїх записів.", "Unit and shape are stored on this device; cells are counted from your entries."),
   sportsAdd: X("＋ Добавить вид спорта", "＋ Додати вид спорту", "＋ Add a sport"),
   feelAfterSport: X("Как ты после тренировки?", "Як ти після тренування?", "How do you feel after training?"),
   feelAfterYoga: X("Как ты после практики?", "Як ти після практики?", "How do you feel after practice?"),
@@ -7704,6 +7714,566 @@ function cleanForm(f) {
   return out;
 }
 
+// ── КАРТЫ ПОБЕД: цветная картина-медальон; одна закрашенная клетка = одна «единица» практики (метод карты) ──
+// Единицу и картину человек выбирает сам для каждого направления; клетки всегда считаются заново из записей
+// (источник правды — синхронизируемые записи), локально хранятся только выбор единицы и картины.
+// Картина 24×24: незакрашенные клетки видны бледной тенью будущих цветов, закрашенные получают полный цвет.
+// Цвет клетки чуть теплеет, если та практика улучшила состояние («до → после»), и холоднеет, если стало тяжелее.
+// p — палитра (буква → цвет), r — строки картины ("." = пусто), o:"b" — проявляется снизу вверх, иначе от центра.
+const MAP_PICS = {
+  lotus: { n: X("Лотос", "Лотос", "Lotus"), o: "b", p: { a: "#F4C96A", b: "#2A1F5C", c: "#FFE9A8", d: "#3A2B7C", e: "#4B3A9A", f: "#D9558F", g: "#FFD0E1", h: "#C9407F", i: "#F58BB5", j: "#B8337A", k: "#E4619D", l: "#46AFAE", m: "#9BE0D6" },
+    r: ["........................",
+      ".......aaaaaaaaaa.......",
+      "......aabbbbbbbbaa......",
+      "....aabcbddddddbcbaa....",
+      "...aabbddddddddddbbaa...",
+      "...abbdddeeeeeedddbca...",
+      "..abcdddeeeeeeeedddbba..",
+      ".aabdddeeeeffeeeedddbaa.",
+      ".abbddeeeeeggeeeeeddbba.",
+      ".abddeeeeefggfeeeeeddba.",
+      ".abddheeeefggfeeeehddba.",
+      ".abddhiheeggggeehihddca.",
+      ".abcdhiihfggggfhiihddba.",
+      ".abddhiiifggggfiiihddba.",
+      ".abddeiiifggggfiiieddba.",
+      ".abbddhiiiggggiiihddbba.",
+      ".aajkkhiiifggfiiihkkjaa.",
+      "..abkkkhiifggfiihkkkba..",
+      "...ajkkkkiiffiikkkkja...",
+      "...aaljkkjjjjjjkkjlaa...",
+      "....aamjjjjjjjjjjlaa....",
+      "......aallllllmmmm......",
+      ".......aaaaaaaaaa.......",
+      "........................"] },
+  sitting: { n: X("Медитация", "Медитація", "Meditation"), p: { a: "#F4C96A", b: "#232A78", c: "#FFE9A8", d: "#7C8CFF", e: "#A5B1FF", f: "#3342A6", g: "#FFC857", h: "#4658C4", i: "#F29E38" },
+    r: ["........................",
+      ".......aaaaaaaaaa.......",
+      "......aabbbbbbbbaa......",
+      "....aabcbbddddbbbcaa....",
+      "...aabbbddeeeeddbbbaa...",
+      "...abbffdeeggeedffbba...",
+      "..abcffdeeggggeedffbba..",
+      ".aabbffdeeggggeedffbcaa.",
+      ".abbffhheeggggeehhffbba.",
+      ".abbffhhdeeeeeedhhffbba.",
+      ".abbffhhgggiiggghhffbba.",
+      ".abffhhggggiigggghhffba.",
+      ".abcfhhggggiigggghhffca.",
+      ".abbffgggggiigggggffbba.",
+      ".abbffggggggggggggffbba.",
+      ".abbffgghgggggghggffbba.",
+      ".aabggggggggggggggggbaa.",
+      "..aggiiiiggggggiiiigga..",
+      "...aiiiiiiggggiiiiiia...",
+      "...aiiiiiggggggiiiiia...",
+      "....aabbbbbffbbbbbaa....",
+      "......aabbbbbbbbaa......",
+      ".......aaaaaaaaaa.......",
+      "........................"] },
+  moon: { n: X("Луна", "Місяць", "Moon"), p: { a: "#1B1E55", b: "#252B77", c: "#F3E9BC", d: "#303896", e: "#B7BDFF", f: "#FFFBE6", g: "#C9B66A", h: "#FFE9A8", i: "#171A52", j: "#111445" },
+    r: ["........................",
+      ".......aaaaaaaaaa.......",
+      "......aaabbbbbbaaa......",
+      "....aaabbbbbbbbbbaaa....",
+      "...aabbbbccddedbbbbaa...",
+      "...abecccfdddddddgbba...",
+      "..aabccffdddddddghgbaa..",
+      ".aabccfffddddddddgdbbaa.",
+      ".aabcffccddddddddddbbaa.",
+      ".abbcffccdddddddddddbba.",
+      ".abcffcccddddddddddgbba.",
+      ".abcffcccdddddddddghgba.",
+      ".abcffcccddddddddddgbba.",
+      ".abccfccccddddddddddbba.",
+      ".abbcffccccddddgddddbba.",
+      ".aabecffcccccdghgddbeaa.",
+      ".aabbccfffffffcgdddbbaa.",
+      "..aabbcccffffccdddbbaa..",
+      "...abbbdcccccddddbeba...",
+      "...aaiiiiiiiiidbjjjaa...",
+      "....aaaiiiiiijjjjaaa....",
+      "......aaaiiijjjaaa......",
+      ".......aaaaaaaaaa.......",
+      "........................"] },
+  om: { n: X("Ом", "Ом", "Om"), p: { a: "#E9B949", b: "#2D1B5E", c: "#FFD84D", d: "#43287F", e: "#FFF1B8", f: "#5A38A0" },
+    r: ["........................",
+      ".......aaaaaaaaaa.......",
+      "......aabbbbbbbbaa......",
+      "....aaccccddddbeebaa....",
+      "...aaccccccddddeebbaa...",
+      "...accdddcccfffdddcba...",
+      "..abccddffccccffdcccba..",
+      ".aaccddfffcccccccccdbaa.",
+      ".abbddffcccffccccfddbba.",
+      ".abbdfccccccfffcfffdbba.",
+      ".abddfccccccccccccfddba.",
+      ".abddfffffffccffcccddba.",
+      ".abddffffffffccfffccdba.",
+      ".abccffffffffccfffccdba.",
+      ".abccfffffffccffffccbba.",
+      ".abbccffffffccffffccbba.",
+      ".aabcccffffcccfffcccbaa.",
+      "..abbccccccccfffdccbba..",
+      "...abbccccccfffccccba...",
+      "...aabbdddddddccccbaa...",
+      "....aabbbbddddcbbbaa....",
+      "......aabbbbbbbbaa......",
+      ".......aaaaaaaaaa.......",
+      "........................"] },
+  chakras: { n: X("Чакры", "Чакри", "Chakras"), p: { a: "#E9B949", b: "#E5483C", c: "#F59A3C", d: "#F5D548", e: "#4CC77C", f: "#3DA9E6", g: "#5B63E6", h: "#FFF1B8" },
+    r: ["........................",
+      ".......aaaaaaaaaa.......",
+      "......aabbbbbbbbaa......",
+      "....aabbbccccccbbbaa....",
+      "...aabbccccccccccbbaa...",
+      "...abbccddddddddccbba...",
+      "..abbccdddeeeedddccbba..",
+      ".aabccddeeeeeeeeddccbaa.",
+      ".abbcddeeffffffeeddcbba.",
+      ".abccddeffggggffeddccba.",
+      ".abccdeefggggggfeedccba.",
+      ".abccdeefgghhggfeedccba.",
+      ".abccdeefgghhggfeedccba.",
+      ".abccdeefggggggfeedccba.",
+      ".abccddeffggggffeddccba.",
+      ".abbcddeeffffffeeddcbba.",
+      ".aabccddeeeeeeeeddccbaa.",
+      "..abbccdddeeeedddccbba..",
+      "...abbccddddddddccbba...",
+      "...aabbccccccccccbbaa...",
+      "....aabbbccccccbbbaa....",
+      "......aabbbbbbbbaa......",
+      ".......aaaaaaaaaa.......",
+      "........................"] },
+  barbell: { n: X("Штанга", "Штанга", "Barbell"), p: { a: "#E9B949", b: "#2C1518", c: "#471F20", d: "#5F2A27", e: "#FF7A63", f: "#E5483C", g: "#9E2A22", h: "#B8651E", i: "#FFB05A", j: "#7C8597", k: "#8E97A8", l: "#F2F5FA" },
+    r: ["........................",
+      ".......aaaaaaaaaa.......",
+      "......aabbbbbbbbaa......",
+      "....aabbbbccccbbbbaa....",
+      "...aabbccccccccccbbaa...",
+      "...abbcccddddddcccbba...",
+      "..aefgccddddddddccgfea..",
+      ".aaefghhddddddddhhgfeaa.",
+      ".abefgihddddddddhigfeba.",
+      ".abefgihddddddddhigfeba.",
+      ".abefgihjddddddjhigfeba.",
+      ".akefgihjlllllljhigfeka.",
+      ".akefgihjkkkkkkjhigfeka.",
+      ".abefgihjddddddjhigfeba.",
+      ".abefgihddddddddhigfeba.",
+      ".abefgihddddddddhigfeba.",
+      ".aaefghhddddddddhhgfeaa.",
+      "..aefgccddddddddccgfea..",
+      "...abbcccddddddcccbba...",
+      "...aabbccccccccccbbaa...",
+      "....aabbbbccccbbbbaa....",
+      "......aabbbbbbbbaa......",
+      ".......aaaaaaaaaa.......",
+      "........................"] },
+  kettle: { n: X("Гиря", "Гиря", "Kettlebell"), p: { a: "#E9B949", b: "#1F2430", c: "#2E3647", d: "#414C63", e: "#C9D2E6", f: "#8C98B3", g: "#56627C", h: "#A6B2CC", i: "#8693B0", j: "#E6EBF7", k: "#F0873A", l: "#FFB05A", m: "#6A7692" },
+    r: ["........................",
+      ".......aaaaaaaaaa.......",
+      "......aabbbbbbbbaa......",
+      "....aabbbbccccbbbbaa....",
+      "...aabbccccccccccbbaa...",
+      "...abbcccddddddcccbba...",
+      "..abbcccdeeeeeedcccbba..",
+      ".aabcccdeffffffedcccbaa.",
+      ".abbccddefddddfeddccbba.",
+      ".abbcddffddddddffddcbba.",
+      ".abccddffdggggdffddccba.",
+      ".abccddfghhhiiigfddccba.",
+      ".abccddghjhhhiiigddccba.",
+      ".abccdghjjhhhhiiigdccba.",
+      ".abbcdghhhhhhhiiigdcbba.",
+      ".abbccihhhkkkkiiiiccbba.",
+      ".aabccihhkllllkiiiccbaa.",
+      "..abbciihkllllkiiicbba..",
+      "...abbgiihkkkkimmmbba...",
+      "...aabgiiiiiimmmmmbaa...",
+      "....aabgiiiimmmmgbaa....",
+      "......aagiiiiiigaa......",
+      ".......aaaaaaaaaa.......",
+      "........................"] },
+  flame: { n: X("Пламя", "Полум'я", "Flame"), p: { a: "#E9B949", b: "#2A0F12", c: "#451A1A", d: "#E5483C", e: "#5E2620", f: "#F5A23A", g: "#FFD84D", h: "#FFF6C2" },
+    r: ["........................",
+      ".......aaaaaaaaaa.......",
+      "......aabbbbbbbbaa......",
+      "....aabbbbccdcbbbbaa....",
+      "...aabbccccddccccbbaa...",
+      "...abbccceeddeecccbba...",
+      "..abbccceeddddeecccbba..",
+      ".aabccceeeddfddeecccbaa.",
+      ".abbcceeeedffddeeeccbba.",
+      ".abbceeeeedfffddeeecbba.",
+      ".abcceeeedffffdddeeccba.",
+      ".abcceeeddfffffddeeccba.",
+      ".abcceedddfggfffddeccba.",
+      ".abcceeddffggfffddeccba.",
+      ".abbceddfffgggfffdecbba.",
+      ".abbccddffgggggffdccbba.",
+      ".aabccddfggggggffdccbaa.",
+      "..abbcddfgghhggffdcbba..",
+      "...abbcdfgghhggfdcbba...",
+      "...aabbdfgghhhgfdbbaa...",
+      "....aabbbfghhgfdbbaa....",
+      "......aabbbbbbbbaa......",
+      ".......aaaaaaaaaa.......",
+      "........................"] },
+  runner: { n: X("Бегун", "Бігун", "Runner"), p: { a: "#E9B949", b: "#C85A44", c: "#F2845C", d: "#1B1F4D", e: "#FFB070", f: "#FFE08A", g: "#FFF1B8", h: "#FFE8C4", i: "#8F3A2F" },
+    r: ["........................",
+      ".......aaaaaaaaaa.......",
+      "......aabbbbbbbbaa......",
+      "....aabbbbccccbbbbaa....",
+      "...aabbccccccdddcbbaa...",
+      "...abbccceeeedddccbba...",
+      "..abbccceffffdddcccbba..",
+      ".aabcccffgggdddffcccbaa.",
+      ".abbccefgggddddgfddcbba.",
+      ".ahhhhhggdddddddddecbba.",
+      ".abccefggdddddgdddeccba.",
+      ".abccefgddgddggggfeccba.",
+      ".ahhhhfgdddddggggfeccba.",
+      ".abccefgggddddgggfeccba.",
+      ".abbcefggddddddggfecbba.",
+      ".abhhhhfdddggdddfeccbba.",
+      ".aabddddddggggddfcccbaa.",
+      "..abbddddfffffddcccbba..",
+      "...abbccceeeeeddccbba...",
+      "...aabbcccccccddddbaa...",
+      "....aaiiiiiiiiiiiiaa....",
+      "......aaiiiiiiiiaa......",
+      ".......aaaaaaaaaa.......",
+      "........................"] },
+  summit: { n: X("Вершина", "Вершина", "Summit"), o: "b", p: { a: "#E9B949", b: "#4E5BA8", c: "#6F78D0", d: "#FFD84D", e: "#E99A8A", f: "#FFFFFF", g: "#D9DEF7", h: "#FFF1B8", i: "#4A52A6", j: "#343B8C", k: "#F6C39A", l: "#FFE9C8", m: "#3C8E5F", n: "#1B4D38", o: "#27664A" },
+    r: ["........................",
+      ".......aaaaaaaaaa.......",
+      "......aabbbbbbbbaa......",
+      "....aabbbbccccbbbbaa....",
+      "...aabbcccccccccdddda...",
+      "...abbccceefgeecdhhhd...",
+      "..abbccceeefgeedhhhhda..",
+      ".aabccceeeffggeehhhhdaa.",
+      ".abbcceeeiffggjeddhdbba.",
+      ".abbceeeeiifgjjeeeecbba.",
+      ".abcceeeiiiijjjjeeeccba.",
+      ".abcceeiiiiijjjjjeeccba.",
+      ".akkkkkiiiiijjjjjkkkkka.",
+      ".akkkkiiiiilljjjjjkkkka.",
+      ".akkkiiiiiiljjjjjjjkkka.",
+      ".akkkiiiiilljjjjjjjkkka.",
+      ".aakiiiiiiilljjjjjjjkaa.",
+      "..aiiiiiiiiilljjjjjjja..",
+      "...aiiiiiiiilljjjjjja...",
+      "...aaiimmmlllmmmmjjaa...",
+      "....aanmmllmmmmmmnaa....",
+      "......aaolloooooaa......",
+      ".......aaaaaaaaaa.......",
+      "........................"] },
+  path: { n: X("Тропа", "Стежка", "Trail"), o: "b", p: { a: "#E9B949", b: "#E8946E", c: "#FFD84D", d: "#F2B27A", e: "#55703F", f: "#DCC088", g: "#5E4326", h: "#C9A66B", i: "#456131" },
+    r: ["........................",
+      ".......aaaaaaaaaa.......",
+      "......aabbbbbbbbaa......",
+      "....aabbbbbbbbbbbbaa....",
+      "...aabbbbbbbbbbbbbbaa...",
+      "...abbbbbbbccbbbbbbba...",
+      "..adddddddccccddddddda..",
+      ".aaddddddccccccddddddaa.",
+      ".aeeeeeeeeeffeeeeeeeeea.",
+      ".aeeeeeeeeefggeeeeeeeea.",
+      ".aeeeeeeeehfggeeeeeeeea.",
+      ".aeeeeeeeeggfgeeeeeeeea.",
+      ".aeeeeeeehggfhheeeeeeea.",
+      ".aeeeeeeehgffhgeeeeeeea.",
+      ".aiiiiiihhgffgggiiiiiia.",
+      ".aiiiiiihhhffgggiiiiiia.",
+      ".aaiiiihhghffhghhiiiiaa.",
+      "..aiiiihgggffhghhiiiia..",
+      "...aiihhgggfffhhhhiia...",
+      "...aaihhgggfffhhhhiaa...",
+      "....aahhhgffffhhhhaa....",
+      "......aaggffffhhaa......",
+      ".......aaaaaaaaaa.......",
+      "........................"] },
+  bike: { n: X("Велосипед", "Велосипед", "Bike"), p: { a: "#E9B949", b: "#17403F", c: "#21605C", d: "#2F8478", e: "#FF9A45", f: "#F4F6FA", g: "#FFD84D" },
+    r: ["........................",
+      ".......aaaaaaaaaa.......",
+      "......aabbbbbbbbaa......",
+      "....aabbbbccccbbbbaa....",
+      "...aabbccccccccccbbaa...",
+      "...abbcccddddddcccbba...",
+      "..abbcccdddddeeeeccbba..",
+      ".aabcccdfffddeeddcccbaa.",
+      ".abbccdddeeeeeedddccbba.",
+      ".abbcdddeedddeeedddcbba.",
+      ".abccdffeedddedeffdccba.",
+      ".abcfffeeeedeefeffffcba.",
+      ".abffddedfedeffeeddffba.",
+      ".affcddeddeeefddeddcffa.",
+      ".affcdeeeeegdfddeedcffa.",
+      ".affcceeeeegdfddgeccffa.",
+      ".aafcccdddfddfdddcccfaa.",
+      "..affcccdffddffdcccffa..",
+      "...affffffddddffffffa...",
+      "...aabffccccccccffbaa...",
+      "....aabbbbccccbbbbaa....",
+      "......aabbbbbbbbaa......",
+      ".......aaaaaaaaaa.......",
+      "........................"] },
+  swim: { n: X("Плавание", "Плавання", "Swimming"), p: { a: "#E9B949", b: "#12306B", c: "#1C4C9A", d: "#2D6FC7", e: "#FFD84D", f: "#FFF1B8", g: "#FFD2A8", h: "#3E8CE0", i: "#EAF3FF", j: "#2B6FC9", k: "#1F58A8" },
+    r: ["........................",
+      ".......aaaaaaaaaa.......",
+      "......aabbbbbbbbaa......",
+      "....aabbbbccccbbbbaa....",
+      "...aabbccccccccccbbaa...",
+      "...abbcccdeffedcccbba...",
+      "..abbcccdeffffedcccbba..",
+      ".aabcccddeffffeddcccbaa.",
+      ".abbccdddeffffedddccbba.",
+      ".abbcdddddegggdddddcbba.",
+      ".abccdddddggegggdddccba.",
+      ".abccddddgghiddggdiccba.",
+      ".abihhiggghhhddddhhhcba.",
+      ".ahhhhhggghhhhdihhhhhia.",
+      ".ahhihhhhhihhhhhhhhhhha.",
+      ".ajjjhhhjjjhhhhjijhhhha.",
+      ".aajjjhijjjjhijjjjjihaa.",
+      "..ajjjjjjjjjjjjjjjjjja..",
+      "...ajjjkkjjjjkkkjjjja...",
+      "...aajkkkkjjkkkkkjjaa...",
+      "....aakkkkkkkkkkkkaa....",
+      "......aakkkkkkkkaa......",
+      ".......aaaaaaaaaa.......",
+      "........................"] },
+  hike: { n: X("Поход", "Похід", "Hike"), o: "b", p: { a: "#E9B949", b: "#14193F", c: "#1C2459", d: "#FFE9A8", e: "#F4F1DE", f: "#2B3A80", g: "#E9EEFF", h: "#18204F", i: "#FFB05A", j: "#F0873A", k: "#2F8A57", l: "#7A3A12", m: "#27704A", n: "#1F5A44", o: "#5E4326", p: "#143D28" },
+    r: ["........................",
+      ".......aaaaaaaaaa.......",
+      "......aabbbbbbbbaa......",
+      "....aabbbbccccbbbbda....",
+      "...aadbeeccdcccccbbaa...",
+      "...abbeeeefffffcccbba...",
+      "..abbceeeeffffffcccbba..",
+      ".aabccceeffffffffcccbaa.",
+      ".abbccffffffffggffccbba.",
+      ".abbcffffffffhhghffcbda.",
+      ".abdchhfffffhhhhhhfccba.",
+      ".abchhhhfffhhhhhhhhccba.",
+      ".abhhhhhhfhhhhhhhhhhcba.",
+      ".ahhhhhhihhhhhhhhhhhhba.",
+      ".ahhhhhhijhhhhhhhhhhhha.",
+      ".ahhhhhiijjhhhhhkhhhhha.",
+      ".aahhhiiijjhhhhhkkhkhaa.",
+      "..ahhhiiljjjhhhhmkhmha..",
+      "...ahiiilljjjhhhkmhma...",
+      "...aaiiilljjjnnnkknaa...",
+      "....aannnnnnnnnkokaa....",
+      "......aappppppppaa......",
+      ".......aaaaaaaaaa.......",
+      "........................"] },
+  glove: { n: X("Перчатка", "Рукавичка", "Glove"), p: { a: "#E9B949", b: "#3A1216", c: "#5C1C20", d: "#E5483C", e: "#A8271F", f: "#FF7A63", g: "#7A2A2C", h: "#B8301F", i: "#8A1D18", j: "#F4F6FA", k: "#2D6FC7" },
+    r: ["........................",
+      ".......aaaaaaaaaa.......",
+      "......aabbbbbbbbaa......",
+      "....aabbbbccccbbbbaa....",
+      "...aabbccccccccccbbaa...",
+      "...abbccddddddecccbba...",
+      "..abbccdfffffdddcccbba..",
+      ".aabccdffffffdddecccbaa.",
+      ".abbcdfffffffddddeccbba.",
+      ".abbcdffffffdddddegcbba.",
+      ".abccddffffddddddhgccba.",
+      ".abccdddddddddddddhccba.",
+      ".abcceiiiddddddddddccba.",
+      ".abccgedddiidddddddhcba.",
+      ".abbcggeddddddehdddhbba.",
+      ".abbccggjjjjjjjjhdhcbba.",
+      ".aabcccgjjjjjjjjgcccbaa.",
+      "..abbccckkkkkkkkcccbba..",
+      "...abbccjjjjjjjjccbba...",
+      "...aabbcjjjjjjjjcbbaa...",
+      "....aabbbbccccbbbbaa....",
+      "......aabbbbbbbbaa......",
+      ".......aaaaaaaaaa.......",
+      "........................"] },
+  ball: { n: X("Мяч", "М'яч", "Ball"), p: { a: "#E9B949", b: "#17503A", c: "#1F6B4A", d: "#9AA7B8", e: "#1F2430", f: "#F4F6FA", g: "#FFFFFF" },
+    r: ["........................",
+      ".......aaaaaaaaaa.......",
+      "......aabbbbbbbbaa......",
+      "....aabbbbccccbbbbaa....",
+      "...aabbcccddddcccbbaa...",
+      "...abbccdeffffedccbba...",
+      "..abbcdeeeffffeeedcbba..",
+      ".aabccfeeeffffeeefccbaa.",
+      ".abbcdfeegffffeeefdcbba.",
+      ".abbcffffggffffffffcbba.",
+      ".abcdffddffeeffddffdcba.",
+      ".abcdffffdeeeedffffdcba.",
+      ".abcdeefffeeeefffeedcba.",
+      ".abcdeeeffeeeeffeeedcba.",
+      ".abbceeeffdffdffeeecbba.",
+      ".abbcdeffdffffdffedcbba.",
+      ".aabccfffffeefffffccbaa.",
+      "..abbcdfffeeeefffdcbba..",
+      "...abbccdfeeeefdccbba...",
+      "...aabbcccddddcccbbaa...",
+      "....aabbbbccccbbbbaa....",
+      "......aabbbbbbbbaa......",
+      ".......aaaaaaaaaa.......",
+      "........................"] },
+  racket: { n: X("Ракетка", "Ракетка", "Racket"), p: { a: "#E9B949", b: "#18304F", c: "#F4F6FA", d: "#234A78", e: "#9CB7D8", f: "#C8E64A", g: "#2F6AA6", h: "#C9A66B", i: "#8A6A3A" },
+    r: ["........................",
+      ".......aaaaaaaaaa.......",
+      "......aabbbbbbbbaa......",
+      "....aabcccccccbbbbaa....",
+      "...aabccddddeccdcfffa...",
+      "...abccddddedeccfcfff...",
+      "..abccddddededdcfcfffa..",
+      ".aabcdddeededddcfcfffaa.",
+      ".abccddeeeeddddcgfffbba.",
+      ".abcdddeeeedddecgggdbba.",
+      ".abcededeedededcgggddba.",
+      ".abcdededdededccgggddba.",
+      ".abcededdddedecggggddba.",
+      ".abccededdedechggggddba.",
+      ".abbccedeedcchihgggdbba.",
+      ".abbdcccccccgghihgddbba.",
+      ".aabdddgcgggggghihddbaa.",
+      "..abbdddgggggggghihbba..",
+      "...abbdddggggggddhiha...",
+      "...aabbddddddddddbhaa...",
+      "....aabbbbddddbbbbaa....",
+      "......aabbbbbbbbaa......",
+      ".......aaaaaaaaaa.......",
+      "........................"] },
+  climb: { n: X("Зацепы", "Зачепи", "Holds"), p: { a: "#E9B949", b: "#2B2622", c: "#3D352F", d: "#E5483C", e: "#F5D548", f: "#FFFFFF", g: "#52463D", h: "#3DA9E6", i: "#4CC77C", j: "#F59A3C", k: "#E0518A" },
+    r: ["........................",
+      ".......aaaaaaaaaa.......",
+      "......aabbbbbbbbaa......",
+      "....aabbbbccccbbbbaa....",
+      "...aabddccccccceebbaa...",
+      "...abffddgggggffeebba...",
+      "..abbdfdddggggeeeecbba..",
+      ".aabcdddddggggeeeeccbaa.",
+      ".abbccdddgggggggggccbba.",
+      ".abbcggggghhgggggggcbba.",
+      ".abccgggghffhhgggggccba.",
+      ".abccgggghffhhgggggccba.",
+      ".abccgggghhhhhgggigccba.",
+      ".abccgggghhhhhggffiicba.",
+      ".abbcjjgggghhgggifiibba.",
+      ".abbjffjjgggggggiiiibba.",
+      ".aabjfjjjggggggggiicbaa.",
+      "..abjjjjjggkkkggcccbba..",
+      "...abbjccgkffkkcccbba...",
+      "...aabbcccckkkkccbbaa...",
+      "....aabbbbckkkkbbbaa....",
+      "......aabbbbbbbbaa......",
+      ".......aaaaaaaaaa.......",
+      "........................"] },
+  mobility: { n: X("Мобильность", "Мобільність", "Mobility"), p: { a: "#E9B949", b: "#2A1F5C", c: "#C9B8FF", d: "#3B2D82", e: "#FFC857", f: "#5642A8" },
+    r: ["........................",
+      ".......aaaaaaaaaa.......",
+      "......aabbbbbbbbaa......",
+      "....aabcbbdeedbbbcaa....",
+      "...aabbdddeeeedddbbaa...",
+      "...abeeddfeeeefddeeba...",
+      "..abbeeeeefeefeeeeebba..",
+      ".aabdddeeeeeeeeeedddbaa.",
+      ".abbddfffeeeeeefffddbba.",
+      ".abbdffffffeeffffffdbba.",
+      ".abddffffffeeffffffddba.",
+      ".abddffffffeeffffffddba.",
+      ".abdcffffffeeffffffdcba.",
+      ".abddffffffeeffffffddba.",
+      ".abbdffffffeeffffffdbba.",
+      ".abbddffffeeeeffffddbba.",
+      ".aabdddffeeeeeeffdddbaa.",
+      "..acbdddeeeffeeedddbbc..",
+      "...abbddeeffffeeddbba...",
+      "...aabbeeeddddeeebbaa...",
+      "....aaeeebddddbeeeaa....",
+      "......eebbbbbbbbee......",
+      ".......aaaaaaaaaa.......",
+      "........................"] },
+};
+const MAP_UNITS = {
+  s: X("подход", "підхід", "set"),
+  w: X("практика", "практика", "session"),
+  t: X("10 минут", "10 хвилин", "10 minutes"),
+  k: X("1 км", "1 км", "1 km"),
+};
+const MAP_DIR_PICS = {
+  gym: ["barbell", "kettle", "flame"], run: ["runner", "summit", "path"], yoga: ["om", "chakras", "sitting"], med: ["lotus", "sitting", "moon"],
+  bike: ["bike", "path", "summit"], swim: ["swim"], walk: ["path", "hike"], hike: ["hike", "summit"], mma: ["glove", "flame"],
+  team: ["ball"], racket: ["racket"], climb: ["climb", "summit"], mobility: ["mobility", "chakras"],
+};
+const MAP_UNIVERSAL = ["chakras", "flame", "summit"];
+const mapPicsOf = (dir) => [...new Set([...(MAP_DIR_PICS[dir] || []), ...MAP_UNIVERSAL])].slice(0, 4);
+const MAP_DEF_UNIT = { gym: "s", run: "k", yoga: "t", med: "t" };
+const mapUnitKeys = (dir) => (dir === "gym" ? ["s", "w", "t"] : dir === "run" ? ["w", "t", "k"] : ["w", "t"]);
+const mapRaw = (e, unit) => {
+  if (unit === "s") return (e.x?.ex || []).reduce((a, x) => a + (x.s?.length || 0), 0);
+  if (unit === "t") return (Number(e.dur) || 0) / 10;
+  if (unit === "k") return Number(e.x?.km) || 0;
+  return 1;
+};
+// все заработанные клетки по порядку: дата + эффект практики (до → после, если человек его отметил); остаток единицы переносится
+const mapDates = (entries, dir, unit) => {
+  const list = entries.filter((e) => e.dir === dir).sort((a, b) => (a.d === b.d ? (a.ts || 0) - (b.ts || 0) : a.d < b.d ? -1 : 1));
+  const out = []; let acc = 0;
+  list.forEach((e) => {
+    const nx = acc + mapRaw(e, unit);
+    const ef = effectOf(e);
+    for (let i = Math.floor(acc); i < Math.floor(nx); i++) out.push({ d: e.d, ef });
+    acc = nx;
+  });
+  return out;
+};
+const mapMix = (h, to, t) => {
+  const a = parseInt(h.slice(1), 16), b = parseInt(to.slice(1), 16);
+  const ch = (sh) => Math.round(((a >> sh) & 255) * (1 - t) + ((b >> sh) & 255) * t);
+  return "#" + ((1 << 24) | (ch(16) << 16) | (ch(8) << 8) | ch(0)).toString(16).slice(1);
+};
+const mapTint = (col, ef) => {
+  if (ef == null) return col;
+  const t = Math.max(-1, Math.min(1, ef / 4));
+  return t > 0 ? mapMix(col, "#FFD27A", 0.38 * t) : t < 0 ? mapMix(col, "#6F86B5", -0.3 * t) : col;
+};
+const mapOrderCache = {};
+const mapOrder = (key) => {
+  if (mapOrderCache[key]) return mapOrderCache[key];
+  const pic = MAP_PICS[key] || MAP_PICS.chakras, H = pic.r.length, W = pic.r[0].length;
+  const cells = [];
+  pic.r.forEach((row, y) => [...row].forEach((ch, x) => { if (ch !== ".") cells.push({ x, y, col: pic.p[ch] }); }));
+  // проявляется волной: от центра к краю, а у «растущих» картин (лотос, вершина, тропа, поход) снизу вверх
+  const jit = (x, y) => (((x * 73856093) ^ (y * 19349663)) >>> 0) % 100 / 100 * 1.2;
+  const ox = (W - 1) / 2, oy = pic.o === "b" ? H - 1 : (H - 1) / 2;
+  const dist = (p) => Math.hypot(p.x - ox, (p.y - oy) * (pic.o === "b" ? 0.7 : 1)) + jit(p.x, p.y);
+  cells.sort((a, b) => dist(a) - dist(b));
+  return (mapOrderCache[key] = { cells, W, H });
+};
+// считает состояние карты направления: сколько клеток закрашено сейчас, сколько карт пройдено целиком
+const mapState = (dates, shapeKey) => {
+  const cap = mapOrder(shapeKey).cells.length, n = dates.length;
+  const filled = n === 0 ? 0 : n % cap === 0 ? cap : n % cap;
+  const base = n === 0 ? 0 : (Math.ceil(n / cap) - 1) * cap;
+  return { cap, n, filled, completed: Math.floor(n / cap), cur: dates.slice(base, base + filled) };
+};
+const ConquestMap = ({ c, shapeKey, cur, today, maxW = 300 }) => {
+  const { cells, W, H } = mapOrder(shapeKey), S = 20, G = 1.2;
+  return (
+    <svg viewBox={`0 0 ${W * S} ${H * S}`} style={{ width: "100%", maxWidth: maxW, display: "block", margin: "0 auto" }} aria-hidden="true">
+      {cells.map((p, i) => {
+        const on = i < cur.length, fresh = on && cur[i].d === today;
+        return <rect key={i} x={p.x * S + G / 2} y={p.y * S + G / 2} width={S - G} height={S - G} rx={3}
+          fill={on ? mapTint(p.col, cur[i].ef) : p.col} fillOpacity={on ? 1 : 0.26}
+          stroke={fresh ? c.ink : on ? "none" : c.line} strokeWidth={fresh ? 1.6 : on ? 0 : 0.6} />;
+      })}
+    </svg>
+  );
+};
+
 // ── мелкие компоненты (на уровне модуля, чтобы не терять фокус) ─────
 const Chip = ({ st, on, onClick, children }) => (
   <button type="button" onClick={onClick} style={st.chip(on)}>{children}</button>
@@ -7783,6 +8353,7 @@ function PracticeScreen({ onBack, lang = "ru", c }) {
   const [chalDel, setChalDel] = useState(false);
   const [preOpen, setPreOpen] = useState(false); const [addFor, setAddFor] = useState(null); const [moreStates, setMoreStates] = useState(false);
   const [stEmoji, setStEmoji] = useState("🙂"); const [stName, setStName] = useState(""); const [stTone, setStTone] = useState(8);
+  const [mapCfg, setMapCfg] = useState(() => lsGet(K.m, {}));
   useEffect(() => { if (view !== "form") { setPreOpen(false); setAddFor(null); setMoreStates(false); } }, [view]);
 
   // виды практик: 4 встроенных + добавленные человеком (готовые или свои)
@@ -8012,6 +8583,16 @@ function PracticeScreen({ onBack, lang = "ru", c }) {
   // прогресс каждого своего челленджа — всегда считается заново из записей (единый источник правды)
   const chalPr = useMemo(() => (cfg.chal || []).map((ch) => ({ ch, pr: chalProgress(ch, entries, today) })), [cfg.chal, entries, today]);
 
+  // карты побед: настройки только локально (pr_maps_v1), клетки — из записей
+  const setMapCfg2 = (dir, patch) => setMapCfg((prev) => { const n = { ...prev, [dir]: { ...(prev[dir] || {}), ...patch } }; lsSet(K.m, n); return n; });
+  const mapsData = useMemo(() => allKeys.map((dir) => {
+    const mc = mapCfg[dir] || {};
+    const unit = mapUnitKeys(dir).includes(mc.u) ? mc.u : MAP_DEF_UNIT[dir] || "t";
+    const shape = mapPicsOf(dir).includes(mc.sh) ? mc.sh : mapPicsOf(dir)[0];
+    const s = mapState(mapDates(entries, dir, unit), shape);
+    return { dir, unit, shape, s, todayN: s.cur.filter((d0) => d0.d === today).length };
+  }), [allKeys, entries, mapCfg, today]);
+
   // ── форма ──
   const blank = (dir, date = today) => ({ id: uid(), d: date, dir, sub: dirOf(dir).subs[0]?.[0] || "", dur: dirOf(dir).durs[2] ?? dirOf(dir).durs[0], int: dir === "med" ? 0 : 3, pre: {}, post: {}, zb: [], za: [], tags: [], note: "", x: {} });
 
@@ -8196,6 +8777,13 @@ function PracticeScreen({ onBack, lang = "ru", c }) {
             {weekEff != null && <span style={st.text}>{weekEff > 0 ? "+" : ""}{weekEff.toFixed(1)} <span style={st.small}>{T("avgEff")}</span></span>}
           </div>
         </div>
+        {lastAny && (() => { const m = mapsData.find((x) => x.dir === lastAny.dir); return m && (
+          <div style={{ ...st.card, cursor: "pointer" }} onClick={() => setView("maps")}>
+            <div style={st.h2}>{T("mapsTitle")} · {dirOf(m.dir).icon} {tr(lang, dirOf(m.dir).name)}</div>
+            <ConquestMap c={c} shapeKey={m.shape} cur={m.s.cur} today={today} maxW={150} />
+            <div style={{ ...st.text, textAlign: "center", marginTop: 6 }}>{m.s.filled}/{m.s.cap}{m.todayN > 0 && <span style={st.small}> · +{m.todayN} {T("mapToday")}</span>}</div>
+          </div>
+        ); })()}
         {chalPr.filter((x) => !x.pr.finished).slice(0, 2).map(({ ch, pr }) => {
           const tc = pr.cells.find((c0) => c0.d === today);
           return (
@@ -8243,6 +8831,9 @@ function PracticeScreen({ onBack, lang = "ru", c }) {
         <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
           <button type="button" style={{ ...st.ghost, flex: 1 }} onClick={() => setView("chals")}>{T("chalBtn")}</button>
           <button type="button" style={{ ...st.ghost, flex: 1 }} onClick={() => { setSportsBack("home"); setView("sports"); }}>{T("sportsAdd")}</button>
+        </div>
+        <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+          <button type="button" style={{ ...st.ghost, flex: 1 }} onClick={() => setView("maps")}>{T("mapsBtn")}</button>
         </div>
       </>
     );
@@ -8832,6 +9423,34 @@ function PracticeScreen({ onBack, lang = "ru", c }) {
   };
 
   // ═══ SETTINGS ═══
+  // ═══ КАРТЫ ПОБЕД ═══
+  const renderMaps = () => (
+    <>
+      <button type="button" style={st.back} onClick={() => setView("home")}>{T("back")}</button>
+      <h1 style={st.h1}>{T("mapsTitle")}</h1>
+      <div style={{ ...st.small, marginBottom: 12, lineHeight: 1.5 }}>{T("mapsIntro")}</div>
+      {mapsData.map((m) => (
+        <div key={m.dir} style={st.card}>
+          <div style={st.h2}>{dirOf(m.dir).icon} {tr(lang, dirOf(m.dir).name)}</div>
+          <ConquestMap c={c} shapeKey={m.shape} cur={m.s.cur} today={today} />
+          <div style={{ ...st.text, textAlign: "center", margin: "8px 0 2px" }}>
+            {m.s.filled}/{m.s.cap}{m.todayN > 0 && <span style={st.small}> · +{m.todayN} {T("mapToday")}</span>}
+          </div>
+          <div style={{ ...st.small, textAlign: "center", marginBottom: 10 }}>
+            {m.s.completed > 0 ? `🏁 ${m.s.completed} ${T("mapDone")}` : ""}{m.s.filled === m.s.cap ? (m.s.completed > 0 ? " · " : "") + T("mapFull") : ""}
+          </div>
+          <div style={st.small}>{T("mapUnit")}</div>
+          <div style={{ ...st.row, marginBottom: 6 }}>{mapUnitKeys(m.dir).map((u) => <Chip key={u} st={st} on={m.unit === u} onClick={() => setMapCfg2(m.dir, { u })}>{tr(lang, MAP_UNITS[u])}</Chip>)}</div>
+          <div style={st.small}>{T("mapShape")}</div>
+          <div style={st.row}>{mapPicsOf(m.dir).map((k) => <Chip key={k} st={st} on={m.shape === k} onClick={() => setMapCfg2(m.dir, { sh: k })}>{tr(lang, MAP_PICS[k].n)}</Chip>)}</div>
+        </div>
+      ))}
+      <div style={{ ...st.small, margin: "4px 0 6px", lineHeight: 1.5 }}>{T("mapTint")}</div>
+      <div style={{ ...st.small, margin: "0 0 12px", lineHeight: 1.5 }}>{T("mapsNote")}</div>
+      <button type="button" style={{ ...st.ghost, width: "100%" }} onClick={() => setView("home")}>{T("back")}</button>
+    </>
+  );
+
   const renderSettings = () => (
     <>
       <button type="button" style={st.back} onClick={() => setView("home")}>{T("back")}</button>
@@ -8879,6 +9498,7 @@ function PracticeScreen({ onBack, lang = "ru", c }) {
       {view === "history" && renderHistory()}
       {view === "stats" && renderStats()}
       {view === "settings" && renderSettings()}
+      {view === "maps" && renderMaps()}
       {view === "sports" && renderSports()}
       {view === "chals" && renderChals()}
       {view === "chalnew" && renderChalNew()}
