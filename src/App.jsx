@@ -7581,7 +7581,7 @@ const UI = {
   mapsBtn: X("🗺 Карты", "🗺 Карти", "🗺 Maps"),
   mapsTitle: X("Карты побед", "Карти перемог", "Victory maps"),
   mapsIntro: X("Каждая закрашенная клетка отвоёвана у лени, а картина проявляется цветом клетка за клеткой. Для каждого направления выбери, что считается клеткой, и картину. Пропуски ничего не стирают.", "Кожна зафарбована клітинка відвойована в лінощів, а картина проявляється кольором клітинка за клітинкою. Для кожного напрямку обери, що вважається клітинкою, і картину. Пропуски нічого не стирають.", "Every shaded cell is territory won back from laziness, and the picture appears in color cell by cell. Pick what counts as a cell and the picture for each direction. Gaps erase nothing."),
-  mapUnit: X("Одна клетка =", "Одна клітинка =", "One cell ="),
+  mapUnit: X("Одна клетка", "Одна клітинка", "One cell"),
   mapShape: X("Картина", "Картина", "Picture"),
   mapTint: X("Тёплый оттенок клетки значит, что та практика улучшила состояние, холодный значит, что стало тяжелее. Без отметки «до/после» цвет не меняется.", "Теплий відтінок клітинки означає, що та практика покращила стан, холодний означає, що стало важче. Без позначки «до/після» колір не змінюється.", "A warmer cell means that session improved how you felt, a cooler one means it felt heavier. Without a before/after mark the color stays as is."),
   mapToday: X("сегодня", "сьогодні", "today"),
@@ -8070,7 +8070,7 @@ const MAP_PICS = {
       "....aannnnnnnnnkokaa....",
       "......aappppppppaa......",
       ".......aaaaaaaaaa.......",
-      "........................"] },
+      "..........aaa..........."] },
   glove: { n: X("Перчатка", "Рукавичка", "Glove"), p: { a: "#E9B949", b: "#3A1216", c: "#5C1C20", d: "#E5483C", e: "#A8271F", f: "#FF7A63", g: "#7A2A2C", h: "#B8301F", i: "#8A1D18", j: "#F4F6FA", k: "#2D6FC7" },
     r: ["........................",
       ".......aaaaaaaaaa.......",
@@ -8200,6 +8200,7 @@ const MAP_PICS = {
 const MAP_UNITS = {
   s: X("подход", "підхід", "set"),
   w: X("практика", "практика", "session"),
+  r: X("повторение", "повторення", "rep"),
   t: X("10 минут", "10 хвилин", "10 minutes"),
   k: X("1 км", "1 км", "1 km"),
 };
@@ -8210,10 +8211,18 @@ const MAP_DIR_PICS = {
 };
 const MAP_UNIVERSAL = ["chakras", "flame", "summit"];
 const mapPicsOf = (dir) => [...new Set([...(MAP_DIR_PICS[dir] || []), ...MAP_UNIVERSAL])].slice(0, 4);
-const MAP_DEF_UNIT = { gym: "s", run: "k", yoga: "t", med: "t" };
-const mapUnitKeys = (dir) => (dir === "gym" ? ["s", "w", "t"] : dir === "run" ? ["w", "t", "k"] : ["w", "t"]);
+const MAP_DEF_UNIT = { gym: "s", run: "w", yoga: "w", med: "w" };
+// «одна клетка = одна …» — слово для целой сессии своё у каждого направления
+const MAP_SESSION = {
+  yoga: X("практика", "практика", "session"),
+  med: X("медитация", "медитація", "meditation"),
+};
+const MAP_SESSION_DEF = X("тренировка", "тренування", "workout");
+const mapUnitLabel = (lang, dir, u) => tr(lang, u === "w" ? MAP_SESSION[dir] || MAP_SESSION_DEF : MAP_UNITS[u]);
+const mapUnitKeys = (dir) => (dir === "gym" ? ["w", "s", "r"] : dir === "run" ? ["w", "k"] : ["w"]);
 const mapRaw = (e, unit) => {
   if (unit === "s") return (e.x?.ex || []).reduce((a, x) => a + (x.s?.length || 0), 0);
+  if (unit === "r") return (e.x?.ex || []).reduce((a, x) => a + (x.s || []).reduce((b, st) => b + (Number(st.r) || 0), 0), 0);
   if (unit === "t") return (Number(e.dur) || 0) / 10;
   if (unit === "k") return Number(e.x?.km) || 0;
   return 1;
@@ -8240,12 +8249,22 @@ const mapTint = (col, ef) => {
   const t = Math.max(-1, Math.min(1, ef / 4));
   return t > 0 ? mapMix(col, "#FFD27A", 0.38 * t) : t < 0 ? mapMix(col, "#6F86B5", -0.3 * t) : col;
 };
+const MAP_CAP = 365; // клеток на карте = дней в году
 const mapOrderCache = {};
 const mapOrder = (key) => {
   if (mapOrderCache[key]) return mapOrderCache[key];
   const pic = MAP_PICS[key] || MAP_PICS.chakras, H = pic.r.length, W = pic.r[0].length;
-  const cells = [];
+  let cells = [];
   pic.r.forEach((row, y) => [...row].forEach((ch, x) => { if (ch !== ".") cells.push({ x, y, col: pic.p[ch] }); }));
+  if (cells.length > MAP_CAP) {
+    // лишние клетки снимаем только с внешнего контура (рамки), самые дальние от центра — картина остаётся целой
+    const has = (x, y) => y >= 0 && y < H && x >= 0 && x < W && pic.r[y][x] !== ".";
+    const cx = (W - 1) / 2, cy = (H - 1) / 2, dd = (p) => Math.round(Math.hypot(p.x - cx, p.y - cy) * 1000);
+    const edge = cells.filter((p) => !has(p.x - 1, p.y) || !has(p.x + 1, p.y) || !has(p.x, p.y - 1) || !has(p.x, p.y + 1))
+      .sort((a, b) => dd(b) - dd(a) || a.y - b.y || a.x - b.x);
+    const drop = new Set(edge.slice(0, cells.length - MAP_CAP).map((p) => p.x + "," + p.y));
+    cells = cells.filter((p) => !drop.has(p.x + "," + p.y));
+  }
   // проявляется волной: от центра к краю, а у «растущих» картин (лотос, вершина, тропа, поход) снизу вверх
   const jit = (x, y) => (((x * 73856093) ^ (y * 19349663)) >>> 0) % 100 / 100 * 1.2;
   const ox = (W - 1) / 2, oy = pic.o === "b" ? H - 1 : (H - 1) / 2;
@@ -8492,6 +8511,28 @@ function PracticeScreen({ onBack, lang = "ru", c }) {
   const sorted = useMemo(() => [...entries].sort(cmpNew), [entries]);
   const today = dk();
   const byDay = useMemo(() => { const m = {}; entries.forEach((e) => { (m[e.d] = m[e.d] || []).push(e); }); return m; }, [entries]);
+  // достижения практики: новый рекорд веса / дистанции / темпа относительно всех прошлых записей
+  const achMap = useMemo(() => {
+    const out = {}, best = {};
+    [...entries].sort((a, b) => (a.d === b.d ? (a.ts || 0) - (b.ts || 0) : a.d < b.d ? -1 : 1)).forEach((e) => {
+      const a = [];
+      if (e.dir === "gym") {
+        (e.x?.ex || []).forEach((ex) => {
+          const mx = (ex.s || []).reduce((m, s) => (Number(s.r) > 0 && Number(s.w) > m ? Number(s.w) : m), 0);
+          const k = "w|" + (ex.n || "").toLowerCase();
+          if (mx > 0) { if (best[k] != null && mx > best[k]) a.push(`${ex.n} ${mx}`); best[k] = Math.max(best[k] || 0, mx); }
+        });
+      }
+      if (e.dir === "run" && Number(e.x?.km) > 0) {
+        const km = Number(e.x.km), pace = e.dur ? e.dur / km : 0;
+        if (best.km != null && km > best.km) a.push(`${km} ${T("km")}`);
+        best.km = Math.max(best.km || 0, km);
+        if (pace) { if (best.pace != null && pace < best.pace) a.push(`${fmtPace(e.dur, km)}/${T("km")}`); best.pace = best.pace == null ? pace : Math.min(best.pace, pace); }
+      }
+      if (a.length) out[e.id] = a;
+    });
+    return out;
+  }, [entries, lang]);
   const streak = useMemo(() => {
     let d = byDay[today] ? today : byDay[addDays(today, -1)] ? addDays(today, -1) : null;
     let n = 0;
@@ -8587,7 +8628,7 @@ function PracticeScreen({ onBack, lang = "ru", c }) {
   const setMapCfg2 = (dir, patch) => setMapCfg((prev) => { const n = { ...prev, [dir]: { ...(prev[dir] || {}), ...patch } }; lsSet(K.m, n); return n; });
   const mapsData = useMemo(() => allKeys.map((dir) => {
     const mc = mapCfg[dir] || {};
-    const unit = mapUnitKeys(dir).includes(mc.u) ? mc.u : MAP_DEF_UNIT[dir] || "t";
+    const unit = mapUnitKeys(dir).includes(mc.u) ? mc.u : MAP_DEF_UNIT[dir] || "w";
     const shape = mapPicsOf(dir).includes(mc.sh) ? mc.sh : mapPicsOf(dir)[0];
     const s = mapState(mapDates(entries, dir, unit), shape);
     return { dir, unit, shape, s, todayN: s.cur.filter((d0) => d0.d === today).length };
@@ -8687,9 +8728,27 @@ function PracticeScreen({ onBack, lang = "ru", c }) {
     return <span style={{ fontSize: 12, color: col, fontWeight: 600 }}>{ef > 0 ? "▲" : ef < 0 ? "▼" : "•"} {ef > 0 ? "+" : ""}{ef}</span>;
   };
 
+  // итоговая строка практики: все отметки в одну строку
+  const entrySummary = (e) => {
+    const p = [];
+    const sbx = e.x?.sb ? stateOf(e.x.sb, e) : null, sax = e.x?.sa ? stateOf(e.x.sa, e) : null;
+    const ks = ["e", "m", "t"].filter((k) => e.pre?.[k] != null || e.post?.[k] != null);
+    if (sbx || sax) p.push(`${sbx ? sbx.emoji : "·"}→${sax ? sax.emoji : "·"}`);
+    else if (ks.length) p.push(ks.map((k) => `${e.pre?.[k] != null ? SCALES[k].em[e.pre[k] - 1] : "·"}→${e.post?.[k] != null ? SCALES[k].em[e.post[k] - 1] : "·"}`).join(" "));
+    const exs = e.dir === "gym" ? (e.x?.ex || []) : [];
+    if (exs.length) p.push(exs.slice(0, 3).map((x) => `${x.n} ×${(x.s || []).length}`).join(", ") + (exs.length > 3 ? ` +${exs.length - 3}` : ""));
+    if (e.x?.mg && mgKind(e.dir)) { const k = mgKind(e.dir); const t = (k === "gym" ? MUSCLES : YOGA_AREAS).filter(([id]) => e.x.mg[id]).map(([id, n]) => `${tr(lang, n)} ${RATE[k].em[e.x.mg[id] - 1]}`).join(" "); if (t) p.push(t); }
+    if (e.dir === "yoga" && e.x?.focus?.length) p.push(e.x.focus.join(", "));
+    if (e.dir === "med" && e.x?.q) p.push(`${T("attention")} ${e.x.q}/5`);
+    if (e.zb?.length > 0 || e.za?.length > 0) { const z = (a) => (a || []).map((id) => tr(lang, ZONES.find((x) => x[0] === id)?.[1])).join(", ") || "·"; p.push(`${T("body")}: ${z(e.zb)} → ${z(e.za)}`); }
+    if (e.tags?.length) p.push("#" + e.tags.join(" #"));
+    return p;
+  };
+
   const renderEntry = (e) => {
     const open = openId === e.id;
     const d = dirOf(e.dir, e);
+    const sum = open ? [] : entrySummary(e), ach = achMap[e.id] || [];
     return (
       <div key={e.id} style={{ ...st.card, padding: 12 }}>
         <div onClick={() => { setOpenId(open ? null : e.id); setConfirmDel(null); }} style={{ cursor: "pointer" }}>
@@ -8697,10 +8756,13 @@ function PracticeScreen({ onBack, lang = "ru", c }) {
             <div style={{ ...st.text, fontWeight: 600 }}>{d.icon} {subNameOf(e) || tr(lang, d.name)} <span style={{ ...st.small, fontWeight: 400 }}>· {e.dur} {T("min")}{e.x?.km ? ` · ${e.x.km} ${T("km")}` : ""}{e.x?.d ? ` · ${e.x.d} ${unitOf(e.dir)}` : ""}{e.dir === "run" && e.x?.km ? ` · ${fmtPace(e.dur, e.x.km)}/${T("km")}` : ""}</span></div>
             <div style={{ display: "flex", gap: 8, alignItems: "center" }}>{effBadge(e)}<span style={st.small}>{e.d.slice(5).split("-").reverse().join(".")}</span></div>
           </div>
+          {sum.length > 0 && <div style={{ ...st.small, marginTop: 4, lineHeight: 1.5 }}>{sum.join(" · ")}</div>}
+          {ach.length > 0 && <div style={{ ...st.small, marginTop: 3, color: c.accent, fontWeight: 600 }}>🏆 {ach.join(" · ")}</div>}
           {!open && e.note && <div style={{ ...st.small, marginTop: 4, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{e.note}</div>}
         </div>
         {open && (
           <div style={{ marginTop: 10 }}>
+            {ach.length > 0 && <div style={{ ...st.text, marginBottom: 8, color: c.accent, fontWeight: 600 }}>🏆 {ach.join(" · ")}</div>}
             {e.x?.mg && mgKind(e.dir) && (
               <div style={{ ...st.text, marginBottom: 8 }}>
                 {(mgKind(e.dir) === "gym" ? MUSCLES : YOGA_AREAS).filter(([id]) => e.x.mg[id]).map(([id, n]) => `${tr(lang, n)} ${RATE[mgKind(e.dir)].em[e.x.mg[id] - 1]}${e.x.mg[id]}`).join(" · ")}
@@ -9440,7 +9502,7 @@ function PracticeScreen({ onBack, lang = "ru", c }) {
             {m.s.completed > 0 ? `🏁 ${m.s.completed} ${T("mapDone")}` : ""}{m.s.filled === m.s.cap ? (m.s.completed > 0 ? " · " : "") + T("mapFull") : ""}
           </div>
           <div style={st.small}>{T("mapUnit")}</div>
-          <div style={{ ...st.row, marginBottom: 6 }}>{mapUnitKeys(m.dir).map((u) => <Chip key={u} st={st} on={m.unit === u} onClick={() => setMapCfg2(m.dir, { u })}>{tr(lang, MAP_UNITS[u])}</Chip>)}</div>
+          <div style={{ ...st.row, marginBottom: 6 }}>{mapUnitKeys(m.dir).map((u) => <Chip key={u} st={st} on={m.unit === u} onClick={() => setMapCfg2(m.dir, { u })}>{mapUnitLabel(lang, m.dir, u)}</Chip>)}</div>
           <div style={st.small}>{T("mapShape")}</div>
           <div style={st.row}>{mapPicsOf(m.dir).map((k) => <Chip key={k} st={st} on={m.shape === k} onClick={() => setMapCfg2(m.dir, { sh: k })}>{tr(lang, MAP_PICS[k].n)}</Chip>)}</div>
         </div>
