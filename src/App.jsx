@@ -8202,6 +8202,8 @@ const MAP_UNITS = {
   w: X("практика", "практика", "session"),
   r: X("повторение", "повторення", "rep"),
   t: X("10 минут", "10 хвилин", "10 minutes"),
+  m: X("30 минут", "30 хвилин", "30 minutes"),
+  h: X("1 час", "1 година", "1 hour"),
   k: X("1 км", "1 км", "1 km"),
 };
 const MAP_DIR_PICS = {
@@ -8211,7 +8213,7 @@ const MAP_DIR_PICS = {
 };
 const MAP_UNIVERSAL = ["chakras", "flame", "summit"];
 const mapPicsOf = (dir) => [...new Set([...(MAP_DIR_PICS[dir] || []), ...MAP_UNIVERSAL])].slice(0, 4);
-const MAP_DEF_UNIT = { gym: "s", run: "w", yoga: "w", med: "w" };
+const MAP_DEF_UNIT = { gym: "s", run: "k", yoga: "t", med: "t" };
 // «одна клетка = одна …» — слово для целой сессии своё у каждого направления
 const MAP_SESSION = {
   yoga: X("практика", "практика", "session"),
@@ -8219,11 +8221,13 @@ const MAP_SESSION = {
 };
 const MAP_SESSION_DEF = X("тренировка", "тренування", "workout");
 const mapUnitLabel = (lang, dir, u) => tr(lang, u === "w" ? MAP_SESSION[dir] || MAP_SESSION_DEF : MAP_UNITS[u]);
-const mapUnitKeys = (dir) => (dir === "gym" ? ["w", "s", "r"] : dir === "run" ? ["w", "k"] : ["w"]);
+const mapUnitKeys = (dir) => (dir === "gym" ? ["s", "w", "r", "t", "m", "h"] : dir === "run" ? ["w", "t", "m", "h", "k"] : ["w", "t", "m", "h"]);
 const mapRaw = (e, unit) => {
   if (unit === "s") return (e.x?.ex || []).reduce((a, x) => a + (x.s?.length || 0), 0);
   if (unit === "r") return (e.x?.ex || []).reduce((a, x) => a + (x.s || []).reduce((b, st) => b + (Number(st.r) || 0), 0), 0);
   if (unit === "t") return (Number(e.dur) || 0) / 10;
+  if (unit === "m") return (Number(e.dur) || 0) / 30;
+  if (unit === "h") return (Number(e.dur) || 0) / 60;
   if (unit === "k") return Number(e.x?.km) || 0;
   return 1;
 };
@@ -8628,7 +8632,7 @@ function PracticeScreen({ onBack, lang = "ru", c }) {
   const setMapCfg2 = (dir, patch) => setMapCfg((prev) => { const n = { ...prev, [dir]: { ...(prev[dir] || {}), ...patch } }; lsSet(K.m, n); return n; });
   const mapsData = useMemo(() => allKeys.map((dir) => {
     const mc = mapCfg[dir] || {};
-    const unit = mapUnitKeys(dir).includes(mc.u) ? mc.u : MAP_DEF_UNIT[dir] || "w";
+    const unit = mapUnitKeys(dir).includes(mc.u) ? mc.u : MAP_DEF_UNIT[dir] || "t";
     const shape = mapPicsOf(dir).includes(mc.sh) ? mc.sh : mapPicsOf(dir)[0];
     const s = mapState(mapDates(entries, dir, unit), shape);
     return { dir, unit, shape, s, todayN: s.cur.filter((d0) => d0.d === today).length };
