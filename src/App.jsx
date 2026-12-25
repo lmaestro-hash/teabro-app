@@ -8290,7 +8290,7 @@ const ConquestMap = ({ c, shapeKey, cur, today, maxW = 300 }) => {
       {cells.map((p, i) => {
         const on = i < cur.length, fresh = on && cur[i].d === today;
         return <rect key={i} x={p.x * S + G / 2} y={p.y * S + G / 2} width={S - G} height={S - G} rx={3}
-          fill={on ? mapTint(p.col, cur[i].ef) : p.col} fillOpacity={on ? 1 : 0.26}
+          fill={p.col} fillOpacity={on ? 1 : 0.26}
           stroke={fresh ? c.ink : on ? "none" : c.line} strokeWidth={fresh ? 1.6 : on ? 0 : 0.6} />;
       })}
     </svg>
@@ -9511,7 +9511,6 @@ function PracticeScreen({ onBack, lang = "ru", c }) {
           <div style={st.row}>{mapPicsOf(m.dir).map((k) => <Chip key={k} st={st} on={m.shape === k} onClick={() => setMapCfg2(m.dir, { sh: k })}>{tr(lang, MAP_PICS[k].n)}</Chip>)}</div>
         </div>
       ))}
-      <div style={{ ...st.small, margin: "4px 0 6px", lineHeight: 1.5 }}>{T("mapTint")}</div>
       <div style={{ ...st.small, margin: "0 0 12px", lineHeight: 1.5 }}>{T("mapsNote")}</div>
       <button type="button" style={{ ...st.ghost, width: "100%" }} onClick={() => setView("home")}>{T("back")}</button>
     </>
