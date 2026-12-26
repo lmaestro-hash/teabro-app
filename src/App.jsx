@@ -6691,6 +6691,25 @@ function AdminScreen({ onBack }) {
             })}
           </div>
 
+          {/* ИСТОЧНИКИ — метки из ?startapp=: новые люди (первый вход) и все открытия */}
+          <div style={card}>
+            <p style={sectionTitle}>{tx({ru:'ИСТОЧНИКИ',uk:'ДЖЕРЕЛА',en:'SOURCES'})}</p>
+            {(stats.sources || []).length === 0 && (
+              <p style={{ fontSize: "12px", color: c.inkSoft, margin: 0 }}>{tx({ru:'Пока нет данных',uk:'Поки немає даних',en:'No data yet'})}</p>
+            )}
+            {(stats.sources || []).map((row, i, arr) => (
+              <div key={row.name} style={{ ...rowStyle, borderBottom: i === arr.length - 1 ? "none" : rowStyle.borderBottom }}>
+                <span style={rowLabel}>{row.name}</span>
+                <span style={rowValue}>
+                  {row.newUsers}
+                  <span style={{ color: c.inkSoft, fontSize: "11px", marginLeft: "6px" }}>
+                    {tx({ru:'новых',uk:'нових',en:'new'})} · {tx({ru:'открытий',uk:'відкриттів',en:'opens'})} {row.opens}
+                  </span>
+                </span>
+              </div>
+            ))}
+          </div>
+
           {/* ВОЗВРАЩАЕМОСТЬ — только для людей, впервые пришедших после обновления */}
           <div style={card}>
             <p style={sectionTitle}>{tx({ru:'ВОЗВРАЩАЕМОСТЬ',uk:'ПОВЕРНЕННЯ',en:'RETENTION'})}</p>
