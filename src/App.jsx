@@ -9575,7 +9575,8 @@ function PracticeScreen({ onBack, lang = "ru", c }) {
 })();
 
 export default function App() {
-  const [screen, setScreen] = useState("home");
+  // Ссылки вида ?startapp=tea или tea_ИСТОЧНИК открывают сразу «Найти свой чай».
+  const [screen, setScreen] = useState(() => /^tea(_|$)/.test(getStartSource()) ? "teaquiz" : "home");
   const [currentMood, setCurrentMood] = useState("general");
   const [theme, setTheme] = useState(() => { try { return localStorage.getItem("teabro-theme") || "dark"; } catch { return "dark"; } });
   const [lang, setLang] = useState(() => { try { const saved = localStorage.getItem("teabro-lang"); return (saved === "ru" || saved === "uk" || saved === "en") ? saved : "ru"; } catch { return "ru"; } });
