@@ -555,6 +555,8 @@ function getStartSource() {
       if (!raw) { const d = hp.get("tgWebAppData"); if (d) raw = new URLSearchParams(d).get("start_param"); }
     } catch {}
   }
+  // Веб-версия (переход с сайта): метка приходит обычным параметром ?startapp=.
+  if (!raw) { try { raw = new URLSearchParams(window.location.search).get("startapp"); } catch {} }
   const clean = String(raw || "").toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 24);
   return clean || "direct";
 }
@@ -6697,9 +6699,17 @@ function AdminScreen({ onBack }) {
             {(stats.sources || []).length === 0 && (
               <p style={{ fontSize: "12px", color: c.inkSoft, margin: 0 }}>{tx({ru:'Пока нет данных',uk:'Поки немає даних',en:'No data yet'})}</p>
             )}
-            {(stats.sources || []).map((row, i, arr) => (
+            {(stats.sources || []).filter(row => row.name !== "tea_tiktok").map((row, i, arr) => (
               <div key={row.name} style={{ ...rowStyle, borderBottom: i === arr.length - 1 ? "none" : rowStyle.borderBottom }}>
-                <span style={rowLabel}>{row.name}</span>
+                <span style={rowLabel}>{({
+                  direct: "🚪 " + tx({ru:'Без метки',uk:'Без мітки',en:'No tag'}),
+                  share: "↗️ " + tx({ru:'Поделились',uk:'Поділилися',en:'Shared'}),
+                  tiktok: "🎵 TikTok",
+                  inst: "📸 Instagram",
+                  site: "🌐 " + tx({ru:'Сайт',uk:'Сайт',en:'Website'}),
+                  tea_inst: "📸 Instagram · " + tx({ru:'чай',uk:'чай',en:'tea'}),
+                  other: "📎 " + tx({ru:'Другое',uk:'Інше',en:'Other'}),
+                })[row.name] || "🔗 " + row.name}</span>
                 <span style={rowValue}>
                   {row.newUsers}
                   <span style={{ color: c.inkSoft, fontSize: "11px", marginLeft: "6px" }}>
